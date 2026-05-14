@@ -38,6 +38,7 @@ export function PublicCalendar() {
   const isAdmin = status === "authenticated" && !!session?.user;
 
   const calendarRef = useRef<FullCalendar>(null);
+  const eventCache = useRef<Map<string, VisibleEvent[]>>(new Map());
   const [view, setView] = useState<CalendarView>("timeGridWeek");
   const [title, setTitle] = useState("");
   const [selectedEvent, setSelectedEvent] = useState<EventInfo | null>(null);
@@ -80,6 +81,7 @@ export function PublicCalendar() {
   }, [isAdmin]);
 
   const refreshAfterVisibilityChange = useCallback(() => {
+    eventCache.current.clear();
     calendarRef.current?.getApi().refetchEvents();
     void loadHiddenInRange();
   }, [loadHiddenInRange]);
@@ -105,11 +107,16 @@ export function PublicCalendar() {
 
   const fetchEvents = useCallback(
     async (info: { startStr: string; endStr: string }) => {
+      const key = `${info.startStr}|${info.endStr}`;
+      const cached = eventCache.current.get(key);
+      if (cached) return cached;
       const res = await fetch(
         `/api/events?timeMin=${encodeURIComponent(info.startStr)}&timeMax=${encodeURIComponent(info.endStr)}`
       );
       if (!res.ok) return [];
-      return res.json();
+      const data = (await res.json()) as VisibleEvent[];
+      eventCache.current.set(key, data);
+      return data;
     },
     []
   );
@@ -250,6 +257,7 @@ export function PublicCalendar() {
           isAdmin={isAdmin}
           onHideFromSchedule={isAdmin ? (id) => hideByIds([id]) : undefined}
           onSaved={() => {
+            eventCache.current.clear();
             calendarRef.current?.getApi().refetchEvents();
             void loadHiddenInRange();
           }}
