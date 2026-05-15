@@ -14,7 +14,7 @@ interface EventOverrideDoc extends EventOverridePayload {
   googleEventId: string;
 }
 
-const BATCH = 10;
+const BATCH = 100;
 
 export async function getOverridesByStableEventIds(
   stableIds: string[]
@@ -25,10 +25,14 @@ export async function getOverridesByStableEventIds(
   const db = getFirebaseAdmin();
   const unique = [...new Set(stableIds)];
 
-  for (let i = 0; i < unique.length; i += BATCH) {
-    const chunk = unique.slice(i, i + BATCH);
-    const refs = chunk.map((id) => db.collection(COLLECTION).doc(id));
-    const snaps = await db.getAll(...refs);
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += BATCH) chunks.push(unique.slice(i, i + BATCH));
+
+  const allSnaps = await Promise.all(
+    chunks.map((chunk) => db.getAll(...chunk.map((id) => db.collection(COLLECTION).doc(id))))
+  );
+
+  for (const snaps of allSnaps) {
     for (const snap of snaps) {
       if (!snap.exists) continue;
       const d = snap.data() as EventOverrideDoc;
