@@ -16,8 +16,11 @@ import { CalendarToolbar } from "./CalendarToolbar";
 import { EventPopover, type EventInfo } from "./EventPopover";
 import type { VisibleEvent } from "@/types/calendar";
 import { Button } from "@/components/ui/button";
-
-type CalendarView = "timeGridWeek" | "dayGridMonth";
+import {
+  loadCalendarViewState,
+  saveCalendarViewState,
+  type CalendarView,
+} from "@/lib/calendar-view-persistence";
 
 async function patchHiddenEvents(body: { add?: string[]; remove?: string[] }) {
   const res = await fetch("/api/admin/events", {
@@ -38,6 +41,7 @@ export function PublicCalendar() {
   const isAdmin = status === "authenticated" && !!session?.user;
 
   const calendarRef = useRef<FullCalendar>(null);
+  const [boot, setBoot] = useState<{ view: CalendarView; date?: string } | null>(null);
   const [view, setView] = useState<CalendarView>("timeGridWeek");
   const [title, setTitle] = useState("");
   const [selectedEvent, setSelectedEvent] = useState<EventInfo | null>(null);
@@ -69,6 +73,16 @@ export function PublicCalendar() {
   useEffect(() => {
     if (isAdmin && hiddenInRange.length === 0) setHiddenPanelOpen(false);
   }, [isAdmin, hiddenInRange.length]);
+
+  useEffect(() => {
+    const saved = loadCalendarViewState();
+    if (saved) {
+      setBoot({ view: saved.view, date: saved.date });
+      setView(saved.view);
+    } else {
+      setBoot({ view: "timeGridWeek" });
+    }
+  }, []);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -124,6 +138,14 @@ export function PublicCalendar() {
     setViewRange({ startStr: arg.startStr, endStr: arg.endStr });
     const currentView = arg.view.type as CalendarView;
     if (currentView !== view) setView(currentView);
+
+    const currentDate = calendarRef.current?.getApi().getDate();
+    if (currentDate) {
+      saveCalendarViewState({
+        view: currentView,
+        date: currentDate.toISOString(),
+      });
+    }
   };
 
   const handleEventClick = (info: EventClickArg) => {
@@ -220,27 +242,30 @@ export function PublicCalendar() {
       )}
 
       <div className="rounded-lg border border-[#dadce0] bg-white overflow-hidden shadow-sm">
-        <FullCalendar
-          ref={calendarRef}
-          plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
-          initialView="timeGridWeek"
-          headerToolbar={false}
-          allDaySlot={true}
-          nowIndicator={true}
-          events={fetchEvents}
-          datesSet={handleDatesSet}
-          eventClick={handleEventClick}
-          eventClassNames={eventClassNames}
-          eventDidMount={handleEventDidMount}
-          height="auto"
-          selectable={false}
-          editable={false}
-          eventDisplay="block"
-          slotMinTime="06:00:00"
-          slotMaxTime="23:00:00"
-          expandRows={true}
-          stickyHeaderDates={true}
-        />
+        {boot ? (
+          <FullCalendar
+            ref={calendarRef}
+            plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
+            initialView={boot.view}
+            initialDate={boot.date}
+            headerToolbar={false}
+            allDaySlot={true}
+            nowIndicator={true}
+            events={fetchEvents}
+            datesSet={handleDatesSet}
+            eventClick={handleEventClick}
+            eventClassNames={eventClassNames}
+            eventDidMount={handleEventDidMount}
+            height="auto"
+            selectable={false}
+            editable={false}
+            eventDisplay="block"
+            slotMinTime="06:00:00"
+            slotMaxTime="23:00:00"
+            expandRows={true}
+            stickyHeaderDates={true}
+          />
+        ) : null}
       </div>
 
       {selectedEvent && (

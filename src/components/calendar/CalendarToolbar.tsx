@@ -2,8 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-type CalendarView = "timeGridWeek" | "dayGridMonth";
+import type { CalendarView } from "@/lib/calendar-view-persistence";
 
 interface CalendarToolbarProps {
   title: string;
